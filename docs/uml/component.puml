@@ -1,0 +1,29 @@
+@startuml
+!include common.iuml
+skinparam componentStyle uml2
+top to bottom direction
+actor "Клиент" as Client
+interface "ITaskAPI\nTCP :8080, 52 байта" as ITask
+package "Модуль-диспетчер" {
+  component "TCP-сервер" as Srv
+  component "Бинарный сериализатор" as Ser
+  component "Приоритетная очередь\n(двоичная куча)" as PQ
+  component "Диспетчер" as Disp
+  component "Балансировщик\n(ECT / Least-Loaded)" as Bal
+  component "Монитор узлов\n(heartbeat, таймауты, изоляция)" as Mon
+  component "Пул постоянных\nTCP-соединений" as Pool
+}
+interface "INodeAPI\nTCP :900x" as INode
+component "Вычислительный узел\n(worker.py)" as Worker
+Client -down-( ITask
+ITask -down- Srv
+Srv .right.> Ser : <<use>>
+Srv .down.> PQ : <<use>>
+Disp .up.> PQ : <<use>>
+Disp .right.> Bal : <<use>>
+Bal .down.> Mon : <<use>>
+Disp .down.> Pool : <<use>>
+Pool -down-( INode
+Mon -down-( INode
+INode -down- Worker
+@enduml

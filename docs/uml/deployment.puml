@@ -1,0 +1,27 @@
+@startuml
+!include common.iuml
+skinparam nodeStyle uml2
+node "«device»\nТестовый стенд: Intel Xeon 2,1 ГГц, 2 vCPU, 7 ГБ ОЗУ, Ubuntu 24.04" as Host {
+  node "«executionEnvironment»\nGo 1.24 (клиент)" as GoC {
+    artifact "bench" as Bench
+  }
+  node "«executionEnvironment»\nGo 1.24 (модуль)" as GoM {
+    artifact "module" as Mod
+  }
+  node "«executionEnvironment»\nErlang/OTP 25" as Erl {
+    artifact "RabbitMQ 3.12" as Rmq
+  }
+  node "«executionEnvironment»\nOpenJDK 21" as Jvm {
+    artifact "Kafka 3.8 (KRaft)" as Kfk
+  }
+  node "«executionEnvironment»\ncgroup узла 1..N\nPython 3.13, 0,1–0,8 CPU" as Node {
+    artifact "worker.py" as Wrk
+  }
+}
+GoC -down- GoM : <<TCP>>\n8080
+GoC -down- Erl : <<AMQP>>\n5672
+GoC -down- Jvm : <<Kafka>>\n9092
+GoM -down- Node : <<TCP>>\n9101–9108
+Erl -down- Node : <<AMQP>>
+Jvm -down- Node : <<Kafka>>
+@enduml

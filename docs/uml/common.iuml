@@ -1,0 +1,16 @@
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName "Liberation Serif"
+skinparam defaultFontSize 15
+skinparam dpi 170
+skinparam ArrowColor black
+skinparam backgroundColor white
+skinparam activity {
+  BorderColor black
+  BackgroundColor white
+}
+skinparam swimlane {
+  BorderColor black
+  TitleFontSize 16
+}
+skinparam conditionStyle diamond

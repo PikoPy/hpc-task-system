@@ -1,0 +1,5 @@
+.git
+bin
+results
+**/__pycache__
+*.md

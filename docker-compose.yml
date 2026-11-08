@@ -1,0 +1,109 @@
+# Развёртывание модуля и вычислительных узлов.
+#
+#   docker compose up -d --build                  # модуль + 4 узла
+#   docker compose exec module loadtest           # нагрузочный тест (14 задач статьи)
+#   docker compose --profile bench up --build bench   # сравнение с RabbitMQ и Kafka
+#
+# Узел = контейнер с ограничением CPU (cpus), как в статье: 2 ядра на узел.
+
+name: hpc-task-system
+
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: docker/worker.Dockerfile
+  image: hpc-task-system/worker
+  restart: unless-stopped
+  cpus: 2
+
+services:
+  module:
+    build:
+      context: .
+      dockerfile: docker/module.Dockerfile
+    image: hpc-task-system/module
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      HPC_LISTEN: 0.0.0.0:8080
+      HPC_BALANCER: ect                      # ect | least-loaded
+      # адрес@вес@ёмкость; вес — начальная оценка мощности (уточняется автоматически)
+      HPC_WORKERS: worker1:9001@1@2,worker2:9001@1@2,worker3:9001@1@2,worker4:9001@1@2
+    depends_on: [worker1, worker2, worker3, worker4]
+
+  worker1:
+    <<: *worker
+    environment: { NODE_NAME: worker1, PORT: "9001", THREADS: "2" }
+  worker2:
+    <<: *worker
+    environment: { NODE_NAME: worker2, PORT: "9001", THREADS: "2" }
+  worker3:
+    <<: *worker
+    environment: { NODE_NAME: worker3, PORT: "9001", THREADS: "2" }
+  worker4:
+    <<: *worker
+    environment: { NODE_NAME: worker4, PORT: "9001", THREADS: "2" }
+
+  # ---------------------------------------------------------------- брокеры для сравнения
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    profiles: [brokers, bench]
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.8.0
+    profiles: [brokers, bench]
+    ports:
+      - "29092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_HEAP_OPTS: -Xmx768m -Xms768m   # как на стенде, где получены results/
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 20s
+      retries: 30
+
+  # ---------------------------------------------------------------- стенд сравнения
+  # Узлы, модуль и клиент запускаются внутри контейнера; мощность узлов задаётся
+  # квотами cgroups, поэтому нужен privileged. Результаты — в ./results/docker.
+  bench:
+    build:
+      context: .
+      dockerfile: docker/bench.Dockerfile
+    image: hpc-task-system/bench
+    profiles: [bench]
+    privileged: true
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      NODES: "1,2,4,8"           # число одинаковых узлов
+      CPU: "1.0"                 # квота CPU одного узла (0 — без квот)
+      HETERO: "0.25,0.5,0.75,1.0"  # мощности узлов в тесте неоднородного кластера
+      REPEAT: "2"                # набор 14 задач статьи × REPEAT
+      LIGHT_N: "400"             # лёгких задач в сценарии light
+      RUNS: "3"                  # повторов каждого замера
+      SYSTEMS: module,rabbitmq,kafka
+    volumes:
+      - ./results:/app/results

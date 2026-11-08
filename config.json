@@ -1,0 +1,17 @@
+{
+  "listen": "0.0.0.0:8080",
+  "balancer": "ect",
+  "order": "lpt",
+  "task_timeout_sec": 30,
+  "heartbeat_interval_sec": 5,
+  "max_attempts": 3,
+  "failure_threshold": 5,
+  "isolation_sec": 60,
+  "node_overload_queue": 100,
+  "workers": [
+    { "addr": "127.0.0.1:9001", "weight": 1, "capacity": 2 },
+    { "addr": "127.0.0.1:9002", "weight": 1, "capacity": 2 },
+    { "addr": "127.0.0.1:9003", "weight": 1, "capacity": 2 },
+    { "addr": "127.0.0.1:9004", "weight": 1, "capacity": 2 }
+  ]
+}
